@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: buddyscript
+  labels:
+    app: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: ghcr.io/mdpahlovi/buddyscript-backend:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4000
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "4000"
+            - name: API_PREFIX
+              value: api
+            - name: ORIGINS
+              value: https://buddyscript.mdpahlovi.com
+            - name: DATABASE_URL
+              value: postgresql://postgres:postgres@postgres:5432/buddy-script
+            - name: REDIS_URL
+              value: redis://redis:6379
+            - name: AUTH_COOKIE_NAME
+              value: app_session
+            - name: AUTH_COOKIE_SECURE
+              value: "true"
+            - name: AUTH_COOKIE_SAMESITE
+              value: lax
+            - name: SESSION_SHORT_TTL
+              value: "86400"
+            - name: SESSION_LONG_TTL
+              value: "2592000"
+            - name: SESSION_SLIDING_WINDOW
+              value: "86400"
+            - name: SESSION_REFRESH_THRESHOLD
+              value: "43200"
+          envFrom:
+            - secretRef:
+                name: backend-env
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: buddyscript
+  labels:
+    app: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: backend
+  namespace: buddyscript
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - buddyscript-backend.mdpahlovi.com
+      secretName: backend-tls
+  rules:
+    - host: buddyscript-backend.mdpahlovi.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  name: http
